@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useState, useEffect } from 'react';
-import { getRepositories, type RepositoryWithIssues } from '@/app/actions/repositories';
+import { deleteRepository, getRepositories, type RepositoryWithIssues } from '@/app/actions/repositories';
 
 type Repo = RepositoryWithIssues;
 
@@ -119,31 +119,103 @@ function AddRepoDialog({ onClose }: { onClose: () => void }) {
   );
 }
 
-function RepoCard({ repo }: { repo: Repo }) {
+function DeleteRepositoryDialog({
+  repo,
+  onClose,
+  onDeleted,
+}: {
+  repo: Repo;
+  onClose: () => void;
+  onDeleted: (id: string) => void;
+}) {
+  const [deleting, setDeleting] = useState(false);
+  const [error, setError] = useState('');
+
+  const handleDelete = async () => {
+    setDeleting(true);
+    setError('');
+    try {
+      await deleteRepository(repo.id);
+      onDeleted(repo.id);
+    } catch (caughtError) {
+      console.error(`Failed to delete repository ${repo.id}:`, caughtError);
+      setError(caughtError instanceof Error ? caughtError.message : 'Failed to delete repository.');
+    } finally {
+      setDeleting(false);
+    }
+  };
+
   return (
-    <Link href={`/repositories/${repo.id}`} className="repo-card" style={{ textDecoration: 'none' }}>
-      <div className="row-between" style={{ marginBottom: 10 }}>
-        <div className="row" style={{ gap: 8, minWidth: 0 }}>
-          <span className="lang-dot" style={{ background: repo.langColor }} />
-          <span style={{ fontSize: 13, fontWeight: 700, color: 'var(--text)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{repo.name}</span>
+    <div
+      className="dialog-backdrop"
+      onClick={(e) => !deleting && e.target === e.currentTarget && onClose()}
+    >
+      <div className="dialog" role="alertdialog" aria-modal="true" aria-labelledby="delete-repo-title">
+        <div className="dialog-header">
+          <div>
+            <h2 className="dialog-title" id="delete-repo-title">Delete {repo.name}?</h2>
+            <p className="dialog-subtitle">This action cannot be undone.</p>
+          </div>
         </div>
-        <span className={`badge ${repo.status === 'indexed' ? 'badge-success' : repo.status === 'analyzing' ? 'badge-warning' : 'badge-muted'}`}>
-          {repo.status}
-        </span>
+        <p style={{ fontSize: 12, color: 'var(--text-muted)', lineHeight: 1.7 }}>
+          This permanently deletes the repository and its files, issues, test results, dependency data, and activity.
+          Saved snippets and AI conversations are kept, but their links to this repository are removed.
+        </p>
+        {error && (
+          <div role="alert" className="demo-notice" style={{ color: 'var(--error)', marginTop: 14 }}>
+            {error}
+          </div>
+        )}
+        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, marginTop: 24 }}>
+          <button type="button" className="btn btn-secondary" onClick={onClose} disabled={deleting}>
+            Cancel
+          </button>
+          <button type="button" className="btn btn-danger" onClick={handleDelete} disabled={deleting}>
+            {deleting ? 'Deleting...' : 'Delete Repository'}
+          </button>
+        </div>
       </div>
-      <p style={{ fontSize: 11, color: 'var(--text-muted)', lineHeight: 1.6, marginBottom: 14, minHeight: 34 }}>{repo.description}</p>
-      <div style={{ display: 'flex', gap: 14, fontSize: 10, color: 'var(--text-dim)' }}>
-        <span>{repo.language}</span>
-        <span>·</span>
-        <span>{repo.fileCount} files</span>
-        <span>·</span>
-        <span>{repo.branch}</span>
-      </div>
-      <div style={{ marginTop: 10, fontSize: 10, color: 'var(--text-dim)' }}>
-        Analyzed {repo.lastAnalyzed}
-        {repo.issues > 0 && <span style={{ color: 'var(--warning)', marginLeft: 10 }}> ⚠ {repo.issues} issues</span>}
-      </div>
-    </Link>
+    </div>
+  );
+}
+
+function RepoCard({ repo, onDelete }: { repo: Repo; onDelete: (repo: Repo) => void }) {
+  return (
+    <div className="repo-card">
+      <Link href={`/repositories/${repo.id}`} style={{ display: 'block', textDecoration: 'none' }}>
+        <div className="row-between" style={{ marginBottom: 10 }}>
+          <div className="row" style={{ gap: 8, minWidth: 0 }}>
+            <span className="lang-dot" style={{ background: repo.langColor }} />
+            <span style={{ fontSize: 13, fontWeight: 700, color: 'var(--text)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{repo.name}</span>
+          </div>
+          <span className={`badge ${repo.status === 'indexed' ? 'badge-success' : repo.status === 'analyzing' ? 'badge-warning' : 'badge-muted'}`}>
+            {repo.status}
+          </span>
+        </div>
+        <p style={{ fontSize: 11, color: 'var(--text-muted)', lineHeight: 1.6, marginBottom: 14, minHeight: 34 }}>{repo.description}</p>
+        <div style={{ display: 'flex', gap: 14, fontSize: 10, color: 'var(--text-dim)' }}>
+          <span>{repo.language}</span>
+          <span>·</span>
+          <span>{repo.fileCount} files</span>
+          <span>·</span>
+          <span>{repo.branch}</span>
+        </div>
+        <div style={{ marginTop: 10, fontSize: 10, color: 'var(--text-dim)' }}>
+          Analyzed {repo.lastAnalyzed}
+          {repo.issues > 0 && <span style={{ color: 'var(--warning)', marginLeft: 10 }}> ⚠ {repo.issues} issues</span>}
+        </div>
+      </Link>
+      {process.env.NODE_ENV === 'development' && (
+        <button
+          type="button"
+          className="btn btn-danger btn-sm"
+          style={{ marginTop: 14 }}
+          onClick={() => onDelete(repo)}
+        >
+          Delete
+        </button>
+      )}
+    </div>
   );
 }
 
@@ -151,6 +223,7 @@ export default function RepositoriesPage() {
   const [repositories, setRepositories] = useState<Repo[]>([]);
   const [loading, setLoading] = useState(true);
   const [showDialog, setShowDialog] = useState(false);
+  const [repoToDelete, setRepoToDelete] = useState<Repo | null>(null);
   const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
@@ -183,6 +256,16 @@ export default function RepositoriesPage() {
   return (
     <div>
       {showDialog && <AddRepoDialog onClose={() => setShowDialog(false)} />}
+      {repoToDelete && (
+        <DeleteRepositoryDialog
+          repo={repoToDelete}
+          onClose={() => setRepoToDelete(null)}
+          onDeleted={(id) => {
+            setRepositories((current) => current.filter((repo) => repo.id !== id));
+            setRepoToDelete(null);
+          }}
+        />
+      )}
 
       <div className="page-header row-between">
         <div>
@@ -258,30 +341,62 @@ export default function RepositoriesPage() {
         </div>
       ) : viewMode === 'grid' ? (
         <div className="repo-grid">
-          {filtered.map(repo => <RepoCard key={repo.id} repo={repo} />)}
+          {filtered.map(repo => (
+            <RepoCard key={repo.id} repo={repo} onDelete={setRepoToDelete} />
+          ))}
         </div>
       ) : (
         <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
           {filtered.map((repo, i) => (
-            <Link key={repo.id} href={`/repositories/${repo.id}`}
-              style={{ display: 'flex', alignItems: 'center', gap: 14, padding: '14px 18px', borderBottom: i < filtered.length - 1 ? '1px solid var(--border)' : 'none', textDecoration: 'none', transition: 'background 0.15s' }}
-              className="repo-list-row"
+            <div
+              key={repo.id}
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: 14,
+                padding: '0 18px',
+                borderBottom: i < filtered.length - 1 ? '1px solid var(--border)' : 'none',
+              }}
             >
-              <span className="lang-dot" style={{ background: repo.langColor, width: 10, height: 10 }} />
-              <div style={{ flex: 1, minWidth: 0 }}>
-                <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--text)' }}>{repo.name}</div>
-                <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 2 }}>{repo.description}</div>
-              </div>
-              <div style={{ display: 'flex', gap: 20, fontSize: 11, color: 'var(--text-muted)', flexShrink: 0 }}>
-                <span>{repo.language}</span>
-                <span>{repo.fileCount} files</span>
-                <span>{repo.branch}</span>
-                <span>{repo.lastAnalyzed}</span>
-              </div>
-              <span className={`badge ${repo.status === 'indexed' ? 'badge-success' : repo.status === 'analyzing' ? 'badge-warning' : 'badge-muted'}`}>
-                {repo.status}
-              </span>
-            </Link>
+              <Link
+                href={`/repositories/${repo.id}`}
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 14,
+                  padding: '14px 0',
+                  flex: 1,
+                  minWidth: 0,
+                  textDecoration: 'none',
+                  transition: 'background 0.15s',
+                }}
+                className="repo-list-row"
+              >
+                <span className="lang-dot" style={{ background: repo.langColor, width: 10, height: 10 }} />
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--text)' }}>{repo.name}</div>
+                  <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 2 }}>{repo.description}</div>
+                </div>
+                <div style={{ display: 'flex', gap: 20, fontSize: 11, color: 'var(--text-muted)', flexShrink: 0 }}>
+                  <span>{repo.language}</span>
+                  <span>{repo.fileCount} files</span>
+                  <span>{repo.branch}</span>
+                  <span>{repo.lastAnalyzed}</span>
+                </div>
+                <span className={`badge ${repo.status === 'indexed' ? 'badge-success' : repo.status === 'analyzing' ? 'badge-warning' : 'badge-muted'}`}>
+                  {repo.status}
+                </span>
+              </Link>
+              {process.env.NODE_ENV === 'development' && (
+                <button
+                  type="button"
+                  className="btn btn-danger btn-sm"
+                  onClick={() => setRepoToDelete(repo)}
+                >
+                  Delete
+                </button>
+              )}
+            </div>
           ))}
         </div>
       )}

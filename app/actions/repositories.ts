@@ -52,6 +52,24 @@ export async function getRepositories(): Promise<RepositoryWithIssues[]> {
   }
 }
 
+export async function deleteRepository(id: string): Promise<void> {
+  if (process.env.NODE_ENV !== "development") {
+    throw new Error("Repository deletion is disabled outside local development until authentication is configured.");
+  }
+  if (typeof id !== "string" || !id.trim()) {
+    throw new Error("A valid repository ID is required.");
+  }
+
+  try {
+    await prisma.repository.delete({
+      where: { id },
+    });
+  } catch (error) {
+    console.error(`Failed to delete repository ${id}:`, error);
+    throw new Error("Failed to delete repository. It may have already been deleted.");
+  }
+}
+
 export type RepositoryFile = {
   id: string;
   name: string;
