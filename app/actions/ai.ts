@@ -34,7 +34,7 @@ export async function getAIConversations(): Promise<AIConversationItem[]> {
 export async function getProviderStatus(): Promise<{ provider: string; modelName: string }> {
   const provider = getActiveAIProvider();
   if (provider === "gemini") {
-    return { provider: "Gemini", modelName: "gemini-1.5-flash" };
+    return { provider: "Gemini", modelName: "gemini-2.5-flash" };
   }
   if (provider === "openai") {
     return { provider: "OpenAI", modelName: "gpt-4o-mini" };
